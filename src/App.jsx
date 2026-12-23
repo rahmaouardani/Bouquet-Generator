@@ -19,7 +19,6 @@ function FlowerItem({ flower }) {
           top: 0,
           left: 0,
           cursor: 'grab',
-          touchAction: 'none'
         }}
       >
         <Resizable
