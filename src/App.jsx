@@ -1,6 +1,8 @@
-import { useState, useRef, useEffect} from 'react'
+import { useState, useRef} from 'react'
 import Draggable from 'react-draggable'
 import { Resizable } from 're-resizable'
+import html2canvas from 'html2canvas';
+import { jsPDF } from 'jspdf';
 import './App.css'
 
 function FlowerItem({ flower }) {
@@ -68,38 +70,51 @@ export default function App() {
   const [flowers, setFlowers] = useState([])
   const [isNoteOpen, setIsNoteOpen] = useState(false);
   const [noteText, setNoteText] = useState("");
-  const [copied, setCopied] = useState(false);
+  
+  const bouquetRef = useRef(null);
 
+  const handleDownloadPDF = async () => {
+    if (!bouquetRef.current) return;
+        const canvas = await html2canvas(bouquetRef.current, {
+          useCors: true,
+          scale: 2,
+          backgroundColor:'#ffffff',
+        });
+        const imgData = canvas.toDataURL('image/png');
 
-  useEffect(() => {
-  const params = new URLSearchParams(window.location.search);
-  const shared = params.get("b");
-  if (!shared) return;
+        const pdfSize = 200;
+        const pdf = new jsPDF({
+          orientation: 'p',
+          unit:'mm',
+          format:[pdfSize, pdfSize],
+        });
 
-  try {
-    
-    const json = decodeURIComponent(escape(atob(shared)));
-    const data = JSON.parse(json);
-    if (data.flowers) setFlowers(data.flowers);
-    if (data.note) setNoteText(data.note);
-  } catch (err) {
-    console.error("Could not load shared bouquet", err);
+        let topMargin = 12;
+        if (noteText && noteText.trim() !== ''){
+          pdf.setFontSize(14);
+          pdf.setTextColor(50, 50, 50);
+          const maxTextWidth = pdfSize - 24;
+          const splitNote= pdf.splitTextToSize(noteText, maxTextWidth);
+          pdf.text(splitNote, pdfSize / 2, 16, { align:'center'});
+          const lineHeight = 6;
+          topMargin = 16 + splitNote.length * lineHeight + 6;
+        }
+
+        const availableWidth = pdfSize - 20;
+        const availableHeight = pdfSize - topMargin - 10;
+
+        let imgWidth = availableWidth;
+        let imgHeight = (canvas.height * imgWidth) / canvas.width;
+
+        if (imgHeight > availableHeight) {
+          imgHeight = availableHeight;
+          imgWidth = (canvas.width * imgHeight) / canvas.height;
+        }
+
+        const xPos = (pdfSize - imgWidth) / 2;
+        pdf.addImage(imgData, 'PNG', xPos, topMargin, imgWidth, imgHeight);
+        pdf.save('my-bouquet.pdf');
   }
-}, []);
-
-
-const handleCopyLink = () => {
-  const payload = JSON.stringify({
-    flowers: flowers, 
-    note: noteText,
-  });
-  const encoded = btoa(unescape(encodeURIComponent(payload)));
-  const url = `${window.location.origin}${window.location.pathname}?b=${encoded}`;
-
-  navigator.clipboard.writeText(url);
-  setCopied(true);
-  setTimeout(() => setCopied(false), 2000);
-};
   const flowerChoices = [
     "/image/flower1.png",
     "/image/flower2.png",
@@ -121,6 +136,7 @@ const handleCopyLink = () => {
         <img src="/image/undo.png" alt="Undo" className="undoIcon" />
       </button>
       <div
+        ref={bouquetRef}
         className="bouquetStage"
         onDragOver={(e) => e.preventDefault()}
         onDrop={(e) => {
@@ -182,8 +198,8 @@ const handleCopyLink = () => {
         <button className="saveNoteBtn" onClick={() => setIsNoteOpen(false)}>
           Save Note
         </button>
-        <button className="shareLinkBtn" onClick={handleCopyLink}>
-          {copied ? "Link Copied!" : "Copy Share Link"}
+        <button className="shareLinkBtn" onClick={handleDownloadPDF}>
+          Download PDF
         </button>
       </div>
     </div>
